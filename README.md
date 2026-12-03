@@ -7,9 +7,17 @@ the drawing is projected; the camera watches it again. The model sits where
 Paik's Buddha sat, contemplating its own image. Anyone who steps into the frame
 joins the drawing and is carried into the next one.
 
-This repo is the study stage: the projector and camera are simulated, to find
-whether the loop settles on a fixed point, drifts or dissolves into noise, and
-which conditions keep it in between.
+The model has two gazes. Inward, the camera frame is cropped to the drawing and
+the model contemplates its own image, plus anyone standing in front of it.
+Outward, it takes in the whole camera view: the room, the screen and its
+visitors. A small homeostat (`src/vector_buddha/gaze.py`) keeps it inward until
+the drawing fades, settles or has held its attention too long, then looks up. A
+closed loop left to itself loses detail every generation until nothing is left;
+looking outward is what keeps a long-running piece alive.
+
+This repo is still the study stage: the room, projector, camera and visitors are
+simulated (`src/vector_buddha/scene.py`), and every step goes through the real
+calibration and cropping code the installation will use.
 
 ## Setup
 
@@ -23,32 +31,35 @@ mise run serve            # vLLM on 127.0.0.1:10000; first launch compiles for a
 
 `server/` is a separate uv project pinned to upstream's tested vLLM, torch and
 cuDNN versions (Python 3.12). `server/serve.sh` documents the processor patch it
-applies.
+applies and its environment variables (`MAX_NUM_SEQS` should be at least the
+sweep's `concurrency`).
 
 ## Use
 
 ```sh
-uv run vector-buddha bench photo.jpg --repeat 3      # time to first token, tokens, tok/s
-uv run vector-buddha preview sweeps/first.toml       # camera presets alone, no model
-uv run vector-buddha sweep sweeps/first.toml         # all seed x preset x temperature runs
-uv run vector-buddha sheet runs/first                # contact sheet of model renders
-uv run vector-buddha sheet runs/first --layer input  # ...or of what the camera saw
-uv run vector-buddha summary runs/first              # per-run outcome table
+uv run vector-buddha bench photo.jpg --repeat 3     # time to first token, tokens, tok/s
+uv run vector-buddha preview sweeps/long.toml       # each preset's camera view, inward and outward
+uv run vector-buddha sweep sweeps/long.toml         # run every preset in every room
+uv run vector-buddha sheet runs/long                # contact sheet of the drawings
+uv run vector-buddha sheet runs/long --layer camera # ...or of the camera's whole view
+uv run vector-buddha summary runs/long              # per-run table
 ```
 
-A sweep config (see `sweeps/first.toml`) lists seeds (image paths, or
-`skimage:<name>` for scikit-image's bundled samples), temperatures and named
-camera presets. Each preset's fields are `CameraParams` in
-`src/vector_buddha/camera.py`. Sweeps resume: rerunning skips finished runs.
+A sweep config (see `sweeps/long.toml`) sets the scene (room image, screen
+geometry), and named presets of optics, visitors, attention, temperature and
+spiral framing; each is a model in `scene.py`, `gaze.py` or `sweep.py`. Rooms
+are image paths or `skimage:<name>`. Sweeps resume: rerunning skips finished
+runs.
 
-Each run directory holds `run.json`, `seed.png`, `metrics.csv` and an
-`iter-NNN/` per step: `input.png` (the frame the model saw), `raw.txt`,
-`out.svg` and `render.png`. A run stops early if the model doesn't close its SVG
-(status `incomplete`) or resvg can't render it (`unrenderable`).
+Each run directory holds `run.json`, the run's calibration and its check image,
+`seed.png` (the camera's view of the dark screen), `metrics.csv`, and an
+`iter-NNN/` per step: `camera.png` (the whole view), `input.png` (what the model
+saw), `raw-N.txt` per attempt, `out.svg` and `render.png`. A failed generation
+retries, then leaves the current drawing up.
 
-Metrics per step: completion tokens, time to first token, decode tok/s, SVG size
-and element count, and SSIM of the render against the previous render
-(`sim_prev`, which nears 1 at a fixed point) and against the seed (`sim_seed`).
+Metrics per step: gaze and the reason for it, visitors present, attempts,
+status, completion tokens, timings, SVG size and element count, and `sim_prev`,
+the SSIM of the drawing against the previous one (near 1 means unchanged).
 
 ## Calibration
 
