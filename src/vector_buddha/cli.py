@@ -1,4 +1,4 @@
-"""Command line: benchmark the model, run sweeps, inspect results."""
+"""Command line: benchmark the model, run sweeps, inspect results, calibrate."""
 
 import asyncio
 from pathlib import Path
@@ -9,6 +9,15 @@ import typer
 from loguru import logger
 from PIL import Image
 
+from vector_buddha.calibration import (
+    Calibration,
+    check_image,
+    detect,
+    full_region,
+    pattern,
+    rectify,
+    square_region,
+)
 from vector_buddha.imaging import load_seed, square
 from vector_buddha.model import ModelSettings, client, generate
 from vector_buddha.sheet import Layer, camera_preview, contact_sheet, summary
@@ -106,3 +115,66 @@ def preview(
     target.parent.mkdir(parents=True, exist_ok=True)
     camera_preview(image, settings.presets, mount_seed=settings.mount_seed).save(target)
     typer.echo(target)
+
+
+def _size(text: str) -> tuple[int, int]:
+    width, _, height = text.lower().partition("x")
+    if not (width.isdigit() and height.isdigit()):
+        raise typer.BadParameter(f"expected WIDTHxHEIGHT, got {text!r}")
+    return int(width), int(height)
+
+
+ScreenOption = Annotated[
+    str, typer.Option(help="the display's resolution, WIDTHxHEIGHT")
+]
+
+
+@app.command("pattern")
+def pattern_command(
+    screen: ScreenOption = "1920x1080",
+    out: Path = Path("calibration-pattern.png"),
+) -> None:
+    """Write the calibration image to show full screen on the display."""
+    pattern(*_size(screen)).save(out)
+    typer.echo(out)
+
+
+@app.command()
+def calibrate(
+    photo: Path,
+    screen: ScreenOption = "1920x1080",
+    out: Path = Path("calibration.json"),
+) -> None:
+    """Find the screen in PHOTO (a camera frame of the pattern) and save the fit.
+
+    Also writes <out>-check.png: the photo with the screen outlined, beside the
+    camera's view cropped and squared to the screen.
+    """
+    with Image.open(photo) as image:
+        frame = image.convert("RGB")
+    cal = detect(frame, *_size(screen))
+    cal.save(out)
+    check = out.with_name(f"{out.stem}-check.png")
+    check_image(frame, cal).save(check)
+    typer.echo(
+        f"markers {cal.markers_found}, mean residual {cal.error_px:.1f}px -> {out}, {check}"
+    )
+
+
+@app.command("rectify")
+def rectify_command(
+    photo: Path,
+    calibration: Path,
+    size: int = 1024,
+    full: Annotated[
+        bool, typer.Option(help="whole screen instead of the centred square")
+    ] = False,
+    out: Path = Path("rectified.png"),
+) -> None:
+    """Crop a camera frame to the drawing area (or whole screen) using a calibration."""
+    cal = Calibration.load(calibration)
+    region = full_region(cal) if full else square_region(cal)
+    width = size if not full else round(size * cal.screen_width / cal.screen_height)
+    with Image.open(photo) as image:
+        rectify(image.convert("RGB"), cal, region, (width, size)).save(out)
+    typer.echo(out)

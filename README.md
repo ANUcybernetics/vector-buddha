@@ -50,6 +50,26 @@ Metrics per step: completion tokens, time to first token, decode tok/s, SVG size
 and element count, and SSIM of the render against the previous render
 (`sim_prev`, which nears 1 at a fixed point) and against the seed (`sim_seed`).
 
+## Calibration
+
+The camera can sit anywhere, as long as the screen is prominent in its view.
+Show the calibration pattern full screen, photograph it with the installation
+camera (or a phone at the camera's position), and fit:
+
+```sh
+uv run vector-buddha pattern --screen 1920x1080            # calibration-pattern.png
+uv run vector-buddha calibrate photo.jpg --screen 1920x1080 # calibration.json + calibration-check.png
+uv run vector-buddha rectify frame.jpg calibration.json    # crop a frame to the drawing area
+```
+
+The pattern has a unique ArUco marker in each corner, so a rotated or
+upside-down camera still comes out the right way up, and any two markers are
+enough if people or glare hide the others. `calibration-check.png` shows the
+screen it found; the mean residual should be a pixel or two. `rectify` crops to
+the centred square where the drawing is shown (`--full` for the whole screen).
+Lock the camera's exposure and white balance after calibrating, or auto-exposure
+will renormalise every frame of the loop.
+
 ## Checks
 
 ```sh
