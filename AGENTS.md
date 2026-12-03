@@ -15,3 +15,6 @@ Unlimited-SVG model. `README.md` covers setup, commands and output layout.
 - camera simulation is `simulate()` in `camera.py`, a pure function of the
   projected image, world image, params, mount offsets and noise seed. Keep it
   pure so runs are reproducible
+- the installation stays simple: projector, camera and the loop. The feedback
+  is the piece; people affect it only by stepping into the frame. Don't add a
+  motion- or sound-reactive animation layer
