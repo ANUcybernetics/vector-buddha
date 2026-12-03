@@ -1,5 +1,5 @@
 [project]
-name = "svg-feedback-server"
+name = "vector-buddha-server"
 version = "0.1.0"
 description = "vLLM environment serving baidu/Unlimited-SVG, pinned to upstream's tested versions"
 requires-python = "==3.12.*"

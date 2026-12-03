@@ -11,10 +11,10 @@ from loguru import logger
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
-from svg_feedback import loop
-from svg_feedback.camera import CameraParams
-from svg_feedback.imaging import load_seed
-from svg_feedback.model import Generation, ModelSettings, client, generate
+from vector_buddha import loop
+from vector_buddha.camera import CameraParams
+from vector_buddha.imaging import load_seed
+from vector_buddha.model import Generation, ModelSettings, client, generate
 
 
 class SweepConfig(BaseModel):

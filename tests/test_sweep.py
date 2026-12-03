@@ -8,9 +8,9 @@ from fakes import fake_vllm, svg_for
 from PIL import Image
 from typer.testing import CliRunner
 
-from svg_feedback.camera import CameraParams
-from svg_feedback.cli import app
-from svg_feedback.sweep import SweepConfig, plan, sweep
+from vector_buddha.camera import CameraParams
+from vector_buddha.cli import app
+from vector_buddha.sweep import SweepConfig, plan, sweep
 
 
 def _config(**overrides: object) -> SweepConfig:

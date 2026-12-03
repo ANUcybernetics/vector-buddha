@@ -1,4 +1,4 @@
-# svg-feedback
+# Vector Buddha
 
 Study of image -> SVG -> projector/camera -> image feedback loops through the
 Unlimited-SVG model. `README.md` covers setup, commands and output layout.

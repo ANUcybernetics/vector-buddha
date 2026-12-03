@@ -1,4 +1,4 @@
-from svg_feedback.svgtext import count_elements, extract_svg
+from vector_buddha.svgtext import count_elements, extract_svg
 
 DOC = '<svg xmlns="http://www.w3.org/2000/svg"><g><path d="M0 0"/><rect/></g><text>hi</text></svg>'
 

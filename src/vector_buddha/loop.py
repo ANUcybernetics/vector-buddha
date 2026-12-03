@@ -10,11 +10,11 @@ from loguru import logger
 from PIL import Image
 from pydantic import BaseModel
 
-from svg_feedback.camera import CameraParams, mount, simulate
-from svg_feedback.imaging import render_svg
-from svg_feedback.metrics import similarity
-from svg_feedback.model import Generation
-from svg_feedback.svgtext import count_elements, extract_svg
+from vector_buddha.camera import CameraParams, mount, simulate
+from vector_buddha.imaging import render_svg
+from vector_buddha.metrics import similarity
+from vector_buddha.model import Generation
+from vector_buddha.svgtext import count_elements, extract_svg
 
 type Generate = Callable[[Image.Image], Awaitable[Generation]]
 

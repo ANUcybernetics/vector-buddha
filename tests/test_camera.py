@@ -3,9 +3,9 @@
 import numpy as np
 from PIL import Image
 
-from svg_feedback.camera import CameraParams, mount, simulate
-from svg_feedback.imaging import load_seed
-from svg_feedback.metrics import similarity
+from vector_buddha.camera import CameraParams, mount, simulate
+from vector_buddha.imaging import load_seed
+from vector_buddha.metrics import similarity
 
 SEED = load_seed("skimage:astronaut", 256)
 
@@ -49,7 +49,7 @@ def test_world_mix_pulls_towards_the_room() -> None:
 
 
 def test_preview_has_a_row_per_preset() -> None:
-    from svg_feedback.sheet import camera_preview
+    from vector_buddha.sheet import camera_preview
 
     one = camera_preview(SEED, {"a": CameraParams()}, passes=(1, 2), thumb=64)
     three = camera_preview(

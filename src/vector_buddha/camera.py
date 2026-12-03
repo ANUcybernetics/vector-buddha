@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
 from pydantic import BaseModel, ConfigDict, Field
 
-from svg_feedback.imaging import from_float, to_float
+from vector_buddha.imaging import from_float, to_float
 
 
 class CameraParams(BaseModel):

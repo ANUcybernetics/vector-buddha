@@ -2,6 +2,6 @@
 
 
 def main() -> None:
-    from svg_feedback.cli import app
+    from vector_buddha.cli import app
 
     app()

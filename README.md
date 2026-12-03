@@ -1,12 +1,15 @@
-# svg-feedback
+# Vector Buddha
 
-Feedback loops through [Unlimited-SVG](https://unlimited-svg.github.io), Baidu's
-image-to-SVG model: render the model's SVG, pass it through a simulated
-projector and camera, and feed the photographed result back in. The question is
-whether a loop settles on a fixed point, drifts somewhere interesting or
-dissolves into noise, and which projector and camera conditions keep it in the
-middle. This is a study for an installation where a camera watches the
-projection it is feeding.
+An installation after Nam June Paik's _TV Buddha_ (1974). A camera watches a
+projection; [Unlimited-SVG](https://unlimited-svg.github.io), Baidu's
+image-to-SVG model, redraws what the camera sees as an SVG, stroke by stroke;
+the drawing is projected; the camera watches it again. The model sits where
+Paik's Buddha sat, contemplating its own image. Anyone who steps into the frame
+joins the drawing and is carried into the next one.
+
+This repo is the study stage: the projector and camera are simulated, to find
+whether the loop settles on a fixed point, drifts or dissolves into noise, and
+which conditions keep it in between.
 
 ## Setup
 
@@ -25,18 +28,18 @@ applies.
 ## Use
 
 ```sh
-uv run svg-feedback bench photo.jpg --repeat 3      # time to first token, tokens, tok/s
-uv run svg-feedback preview sweeps/first.toml       # camera presets alone, no model
-uv run svg-feedback sweep sweeps/first.toml         # all seed x preset x temperature runs
-uv run svg-feedback sheet runs/first                # contact sheet of model renders
-uv run svg-feedback sheet runs/first --layer input  # ...or of what the camera saw
-uv run svg-feedback summary runs/first              # per-run outcome table
+uv run vector-buddha bench photo.jpg --repeat 3      # time to first token, tokens, tok/s
+uv run vector-buddha preview sweeps/first.toml       # camera presets alone, no model
+uv run vector-buddha sweep sweeps/first.toml         # all seed x preset x temperature runs
+uv run vector-buddha sheet runs/first                # contact sheet of model renders
+uv run vector-buddha sheet runs/first --layer input  # ...or of what the camera saw
+uv run vector-buddha summary runs/first              # per-run outcome table
 ```
 
 A sweep config (see `sweeps/first.toml`) lists seeds (image paths, or
 `skimage:<name>` for scikit-image's bundled samples), temperatures and named
 camera presets. Each preset's fields are `CameraParams` in
-`src/svg_feedback/camera.py`. Sweeps resume: rerunning skips finished runs.
+`src/vector_buddha/camera.py`. Sweeps resume: rerunning skips finished runs.
 
 Each run directory holds `run.json`, `seed.png`, `metrics.csv` and an
 `iter-NNN/` per step: `input.png` (the frame the model saw), `raw.txt`,

@@ -520,49 +520,6 @@ wheels = [
 ]
 
 [[package]]
-name = "svg-feedback"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "httpx" },
-    { name = "loguru" },
-    { name = "numpy" },
-    { name = "pillow" },
-    { name = "polars" },
-    { name = "pydantic" },
-    { name = "resvg-py" },
-    { name = "scikit-image" },
-    { name = "typer" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "loguru", specifier = ">=0.8.0" },
-    { name = "numpy", specifier = ">=2.5.5" },
-    { name = "pillow", specifier = ">=13.0.0" },
-    { name = "polars", specifier = ">=2.2.0" },
-    { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "resvg-py", specifier = ">=0.5.0" },
-    { name = "scikit-image", specifier = ">=0.26.0" },
-    { name = "typer", specifier = ">=0.29.2" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=9.2.0" },
-    { name = "pytest-xdist", specifier = ">=3.8.0" },
-    { name = "ruff", specifier = ">=0.17.6" },
-]
-
-[[package]]
 name = "tifffile"
 version = "2026.11.16"
 source = { registry = "https://pypi.org/simple" }
@@ -609,6 +566,49 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ff/50/0195198eb1d75bab716bb0a813abea4cc394bfa17a92a189f021a34859af/typing_inspection-0.4.5.tar.gz", hash = "sha256:7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7", size = 81194, upload-time = "2026-11-04T14:13:23.774Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl", hash = "sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39", size = 14874, upload-time = "2026-11-04T14:13:22.616Z" },
+]
+
+[[package]]
+name = "vector-buddha"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "httpx" },
+    { name = "loguru" },
+    { name = "numpy" },
+    { name = "pillow" },
+    { name = "polars" },
+    { name = "pydantic" },
+    { name = "resvg-py" },
+    { name = "scikit-image" },
+    { name = "typer" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-xdist" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "loguru", specifier = ">=0.8.0" },
+    { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pillow", specifier = ">=13.0.0" },
+    { name = "polars", specifier = ">=2.2.0" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "resvg-py", specifier = ">=0.5.0" },
+    { name = "scikit-image", specifier = ">=0.26.0" },
+    { name = "typer", specifier = ">=0.29.2" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
 ]
 
 [[package]]

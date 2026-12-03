@@ -6,9 +6,9 @@ from typing import Literal
 import polars as pl
 from PIL import Image, ImageDraw, ImageFont
 
-from svg_feedback.camera import CameraParams, mount, simulate
-from svg_feedback.loop import RunSpec
-from svg_feedback.metrics import similarity
+from vector_buddha.camera import CameraParams, mount, simulate
+from vector_buddha.loop import RunSpec
+from vector_buddha.metrics import similarity
 
 type Layer = Literal["render", "input"]
 

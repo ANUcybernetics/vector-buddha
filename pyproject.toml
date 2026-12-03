@@ -1,5 +1,5 @@
 [project]
-name = "svg-feedback"
+name = "vector-buddha"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
-svg-feedback = "svg_feedback:main"
+vector-buddha = "vector_buddha:main"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]

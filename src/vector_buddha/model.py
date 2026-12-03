@@ -7,7 +7,7 @@ import httpx
 from PIL import Image
 from pydantic import BaseModel
 
-from svg_feedback.imaging import model_input, png_data_url
+from vector_buddha.imaging import model_input, png_data_url
 
 PROMPT = "<image> SVG:"
 

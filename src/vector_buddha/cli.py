@@ -9,11 +9,11 @@ import typer
 from loguru import logger
 from PIL import Image
 
-from svg_feedback.imaging import load_seed, square
-from svg_feedback.model import ModelSettings, client, generate
-from svg_feedback.sheet import Layer, camera_preview, contact_sheet, summary
-from svg_feedback.svgtext import count_elements, extract_svg
-from svg_feedback.sweep import load_config, sweep
+from vector_buddha.imaging import load_seed, square
+from vector_buddha.model import ModelSettings, client, generate
+from vector_buddha.sheet import Layer, camera_preview, contact_sheet, summary
+from vector_buddha.svgtext import count_elements, extract_svg
+from vector_buddha.sweep import load_config, sweep
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
