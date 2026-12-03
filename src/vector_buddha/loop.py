@@ -65,7 +65,7 @@ class RunSpec(BaseModel):
     normalise: bool = True
     inward_zoom: float = 1.0
     inward_rotate_deg: float = 0.0
-    outward_view: Framing = "crop"
+    outward_view: Framing = "whole"
     iterations: int
     work_size: int
     seed: int = 0

@@ -22,7 +22,7 @@ class Gaze(StrEnum):
 class Attention(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    min_elements: int = Field(25, ge=0, description="fewer means the drawing has faded")
+    min_elements: int = Field(50, ge=0, description="fewer means the drawing has faded")
     settled_sim: float = Field(
         0.95, description="SSIM to the previous drawing that counts as unchanged"
     )
