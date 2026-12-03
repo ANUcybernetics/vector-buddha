@@ -7,7 +7,7 @@ import polars as pl
 from PIL import Image, ImageDraw, ImageFont
 
 from vector_buddha.calibration import detect, pattern, rectify, square_region
-from vector_buddha.imaging import load_image, load_seed, square
+from vector_buddha.imaging import load_image, load_seed, outward
 from vector_buddha.loop import RunSpec
 from vector_buddha.scene import (
     Scene,
@@ -199,9 +199,9 @@ def scene_preview(
             preset.inward_zoom,
             preset.inward_rotate_deg,
         )
-        outward = square(frame, size)
+        looking_out = outward(frame, size, preset.outward_view)
         if preset.normalise:
-            inward, outward = normalise(inward), normalise(outward)
-        for x, image, w in zip(xs, [frame, inward, outward], widths, strict=True):
+            inward, looking_out = normalise(inward), normalise(looking_out)
+        for x, image, w in zip(xs, [frame, inward, looking_out], widths, strict=True):
             sheet.paste(image.resize((w, thumb), Image.Resampling.LANCZOS), (x, y))
     return sheet

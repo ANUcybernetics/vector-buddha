@@ -25,7 +25,7 @@ from vector_buddha.calibration import (
     square_region,
 )
 from vector_buddha.gaze import Attention, Gaze, next_gaze
-from vector_buddha.imaging import load_image, render_svg, square
+from vector_buddha.imaging import Framing, load_image, outward, render_svg
 from vector_buddha.metrics import similarity
 from vector_buddha.model import Generation
 from vector_buddha.scene import (
@@ -65,6 +65,7 @@ class RunSpec(BaseModel):
     normalise: bool = True
     inward_zoom: float = 1.0
     inward_rotate_deg: float = 0.0
+    outward_view: Framing = "crop"
     iterations: int
     work_size: int
     seed: int = 0
@@ -172,7 +173,7 @@ async def run(spec: RunSpec, generate: Generate, run_dir: Path) -> list[Step]:
                 spec.inward_rotate_deg,
             )
             if gaze is Gaze.INWARD
-            else square(frame, size)
+            else outward(frame, size, spec.outward_view)
         )
         if spec.normalise:
             view = normalise(view)

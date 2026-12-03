@@ -3,6 +3,7 @@
 import base64
 from io import BytesIO
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import resvg_py
@@ -14,6 +15,7 @@ MODEL_SIZE = 2048
 PAD_GREY = (127, 127, 127)
 
 type FloatImage = np.ndarray
+type Framing = Literal["crop", "whole"]
 
 
 def flatten_alpha(image: Image.Image) -> Image.Image:
@@ -31,6 +33,15 @@ def square(image: Image.Image, size: int) -> Image.Image:
     upright = ImageOps.exif_transpose(image) or image
     return ImageOps.fit(
         flatten_alpha(upright), (size, size), method=Image.Resampling.BICUBIC
+    )
+
+
+def outward(frame: Image.Image, size: int, framing: Framing) -> Image.Image:
+    """The whole camera view as a square: centre-cropped, or letterboxed in black."""
+    if framing == "crop":
+        return square(frame, size)
+    return ImageOps.pad(
+        frame, (size, size), method=Image.Resampling.BICUBIC, color=(0, 0, 0)
     )
 
 

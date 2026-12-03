@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from vector_buddha import loop
 from vector_buddha.gaze import Attention
+from vector_buddha.imaging import Framing
 from vector_buddha.model import Generation, ModelSettings, client, generate
 from vector_buddha.scene import Optics, Scene, Visitors
 
@@ -29,6 +30,7 @@ class Preset(BaseModel):
     normalise: bool = True
     inward_zoom: float = 1.0
     inward_rotate_deg: float = 0.0
+    outward_view: Framing = "crop"
 
 
 class SweepConfig(BaseModel):
@@ -71,6 +73,7 @@ def plan(config: SweepConfig) -> list[loop.RunSpec]:
             normalise=preset.normalise,
             inward_zoom=preset.inward_zoom,
             inward_rotate_deg=preset.inward_rotate_deg,
+            outward_view=preset.outward_view,
             iterations=config.iterations,
             work_size=config.work_size,
             seed=config.seed,

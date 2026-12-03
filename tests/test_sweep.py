@@ -125,3 +125,12 @@ def test_sheet_summary_and_preview_commands(tmp_path: Path, transport) -> None:
     result = runner.invoke(app, ["preview", str(config), "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert Image.open(out).width > 500
+
+
+def test_whole_outward_view_letterboxes_the_camera(tmp_path: Path, transport) -> None:
+    config = _config(presets={"whole": {"outward_view": "whole"}}, iterations=1)
+    asyncio.run(sweep(config, tmp_path, transport))
+    seen = Image.open(next(tmp_path.iterdir()) / "iter-001" / "input.png")
+    assert seen.size == (256, 256)
+    assert seen.getpixel((128, 2)) == (0, 0, 0)  # band above the 16:9 view
+    assert seen.getpixel((128, 128)) != (0, 0, 0)
