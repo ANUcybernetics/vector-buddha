@@ -19,6 +19,10 @@ This repo is still the study stage: the room, projector, camera and visitors are
 simulated (`src/vector_buddha/scene.py`), and every step goes through the real
 calibration and cropping code the installation will use.
 
+The drawing fills the screen. The model works in squares, so its input (the
+cropped screen or the whole camera view) is letterboxed into one, and its
+drawing is cut back to the screen's shape for display.
+
 ## Setup
 
 Needs an NVIDIA GPU with BF16 (developed on an RTX 6000 Ada, 48 GB).
@@ -70,16 +74,16 @@ camera (or a phone at the camera's position), and fit:
 ```sh
 uv run vector-buddha pattern --screen 1920x1080            # calibration-pattern.png
 uv run vector-buddha calibrate photo.jpg --screen 1920x1080 # calibration.json + calibration-check.png
-uv run vector-buddha rectify frame.jpg calibration.json    # crop a frame to the drawing area
+uv run vector-buddha rectify frame.jpg calibration.json    # crop a frame to the screen
 ```
 
 The pattern has a unique ArUco marker in each corner, so a rotated or
 upside-down camera still comes out the right way up, and any two markers are
 enough if people or glare hide the others. `calibration-check.png` shows the
-screen it found; the mean residual should be a pixel or two. `rectify` crops to
-the centred square where the drawing is shown (`--full` for the whole screen).
-Lock the camera's exposure and white balance after calibrating, or auto-exposure
-will renormalise every frame of the loop.
+screen it found; the mean residual should be a pixel or two. `rectify` crops a
+frame to the screen and squares it up. Lock the camera's exposure and white
+balance after calibrating, or auto-exposure will renormalise every frame of the
+loop.
 
 ## Checks
 

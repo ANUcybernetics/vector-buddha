@@ -16,7 +16,6 @@ from vector_buddha.calibration import (
     full_region,
     pattern,
     rectify,
-    square_region,
 )
 from vector_buddha.imaging import square
 from vector_buddha.model import ModelSettings, client, generate
@@ -166,16 +165,12 @@ def calibrate(
 def rectify_command(
     photo: Path,
     calibration: Path,
-    size: int = 1024,
-    full: Annotated[
-        bool, typer.Option(help="whole screen instead of the centred square")
-    ] = False,
+    width: int = 1280,
     out: Path = Path("rectified.png"),
 ) -> None:
-    """Crop a camera frame to the drawing area (or whole screen) using a calibration."""
+    """Crop a camera frame to the screen, squared up, using a calibration."""
     cal = Calibration.load(calibration)
-    region = full_region(cal) if full else square_region(cal)
-    width = size if not full else round(size * cal.screen_width / cal.screen_height)
+    height = round(width * cal.screen_height / cal.screen_width)
     with Image.open(photo) as image:
-        rectify(image.convert("RGB"), cal, region, (width, size)).save(out)
+        rectify(image.convert("RGB"), cal, full_region(cal), (width, height)).save(out)
     typer.echo(out)

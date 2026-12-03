@@ -114,12 +114,6 @@ def detect(frame: Image.Image, screen_width: int, screen_height: int) -> Calibra
     )
 
 
-def square_region(cal: Calibration) -> Region:
-    """The centred square of the screen, where the drawing is shown."""
-    side = min(cal.screen_width, cal.screen_height)
-    return ((cal.screen_width - side) / 2, (cal.screen_height - side) / 2, side, side)
-
-
 def full_region(cal: Calibration) -> Region:
     return (0, 0, cal.screen_width, cal.screen_height)
 

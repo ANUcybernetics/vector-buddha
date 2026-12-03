@@ -1,9 +1,10 @@
 """One run of the installation, simulated: look, draw, project, repeat.
 
 The screen starts dark. Each step the gaze policy picks inward (the camera
-frame cropped to the drawing, through the real calibration code) or outward
-(the whole camera view); the model draws what it sees; the drawing is
-projected. A failed generation leaves the current drawing up and the run
+frame cropped to the screen, through the real calibration code) or outward
+(the whole camera view). Either is letterboxed into the model's square input;
+the model's square drawing is cut back to the screen's shape and projected
+full screen. A failed generation leaves the current drawing up and the run
 carries on, as the installation would.
 """
 
@@ -18,14 +19,15 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
 from vector_buddha.calibration import (
+    Calibration,
     check_image,
     detect,
+    full_region,
     pattern,
     rectify,
-    square_region,
 )
 from vector_buddha.gaze import Attention, Gaze, next_gaze
-from vector_buddha.imaging import Framing, load_image, outward, render_svg
+from vector_buddha.imaging import band, letterbox, load_image, render_svg
 from vector_buddha.metrics import similarity
 from vector_buddha.model import Generation
 from vector_buddha.scene import (
@@ -65,7 +67,6 @@ class RunSpec(BaseModel):
     normalise: bool = True
     inward_zoom: float = 1.0
     inward_rotate_deg: float = 0.0
-    outward_view: Framing = "whole"
     iterations: int
     work_size: int
     seed: int = 0
@@ -91,6 +92,30 @@ class Step(BaseModel):
         return self.status is Status.OK
 
 
+def model_view(
+    frame: Image.Image,
+    gaze: Gaze,
+    cal: Calibration,
+    size: int,
+    normalised: bool = True,
+    zoom: float = 1.0,
+    rotate_deg: float = 0.0,
+) -> Image.Image:
+    """What the model sees: the screen (inward) or the whole camera frame
+    (outward), contrast-normalised, then letterboxed into a square."""
+    aspect = cal.screen_width / cal.screen_height
+    seen = (
+        rectify(
+            frame, cal, full_region(cal), (size, round(size / aspect)), zoom, rotate_deg
+        )
+        if gaze is Gaze.INWARD
+        else frame
+    )
+    if normalised:  # before letterboxing, so the black bands don't skew it
+        seen = normalise(seen)
+    return letterbox(seen, size)
+
+
 def is_done(run_dir: Path) -> bool:
     return (run_dir / "done").exists()
 
@@ -103,7 +128,12 @@ def _write_metrics(run_dir: Path, steps: list[Step]) -> None:
 
 
 async def _draw(
-    view: Image.Image, generate: Generate, attempts: int, size: int, step_dir: Path
+    view: Image.Image,
+    generate: Generate,
+    attempts: int,
+    size: int,
+    aspect: float,
+    step_dir: Path,
 ) -> tuple[Generation, int, float, str | None, Image.Image | None]:
     """Generate until a drawing renders or attempts run out."""
     elapsed = 0.0
@@ -115,7 +145,8 @@ async def _draw(
         if svg is None:
             continue
         try:
-            return generation, attempt, elapsed, svg, render_svg(svg, size)
+            drawing = band(render_svg(svg, size), aspect)
+            return generation, attempt, elapsed, svg, drawing
         except ValueError as error:
             logger.warning("{}: resvg failed: {}", step_dir, error)
             return generation, attempt, elapsed, svg, None
@@ -134,6 +165,7 @@ async def run(spec: RunSpec, generate: Generate, run_dir: Path) -> list[Step]:
     (run_dir / "run.json").write_text(spec.model_dump_json(indent=2))
     room = load_image(spec.scene.room)
     size = spec.work_size
+    aspect = spec.scene.screen_size[0] / spec.scene.screen_size[1]
 
     def look(
         drawing: Image.Image | None, visitors: list[Visitor], noise_seed: int
@@ -163,25 +195,20 @@ async def run(spec: RunSpec, generate: Generate, run_dir: Path) -> list[Step]:
         step_dir.mkdir(exist_ok=True)
         gaze, reason = next_gaze(steps, spec.attention)
         frame = look(displayed, schedule[i - 1], spec.seed * 100_000 + i)
-        view = (
-            rectify(
-                frame,
-                cal,
-                square_region(cal),
-                (size, size),
-                spec.inward_zoom,
-                spec.inward_rotate_deg,
-            )
-            if gaze is Gaze.INWARD
-            else outward(frame, size, spec.outward_view)
+        view = model_view(
+            frame,
+            gaze,
+            cal,
+            size,
+            spec.normalise,
+            spec.inward_zoom,
+            spec.inward_rotate_deg,
         )
-        if spec.normalise:
-            view = normalise(view)
         frame.save(step_dir / "camera.png")
         view.save(step_dir / "input.png")
 
         generation, attempts, elapsed, svg, render = await _draw(
-            view, generate, spec.retries + 1, size, step_dir
+            view, generate, spec.retries + 1, size, aspect, step_dir
         )
         if svg is not None:
             (step_dir / "out.svg").write_text(svg)

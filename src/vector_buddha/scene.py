@@ -10,7 +10,7 @@ import io
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
 from vector_buddha.imaging import from_float, to_float
@@ -87,16 +87,10 @@ def visitor_schedule(steps: int, visitors: Visitors, seed: int) -> list[list[Vis
 
 
 def screen_image(drawing: Image.Image | None, scene: Scene) -> Image.Image:
-    """What the projector shows: the drawing in the centred square, black around it."""
-    width, height = scene.screen_size
-    screen = Image.new("RGB", (width, height))
-    if drawing is not None:
-        side = min(width, height)
-        screen.paste(
-            drawing.resize((side, side), Image.Resampling.BICUBIC),
-            ((width - side) // 2, (height - side) // 2),
-        )
-    return screen
+    """What the projector shows: the drawing filling the screen, or black."""
+    if drawing is None:
+        return Image.new("RGB", scene.screen_size)
+    return ImageOps.fit(drawing, scene.screen_size, method=Image.Resampling.BICUBIC)
 
 
 def _silhouette(size: tuple[int, int], visitor: Visitor) -> np.ndarray:

@@ -6,14 +6,14 @@ from typing import Literal
 import polars as pl
 from PIL import Image, ImageDraw, ImageFont
 
-from vector_buddha.calibration import detect, pattern, rectify, square_region
-from vector_buddha.imaging import load_image, load_seed, outward
-from vector_buddha.loop import RunSpec
+from vector_buddha.calibration import detect, pattern
+from vector_buddha.gaze import Gaze
+from vector_buddha.imaging import load_image
+from vector_buddha.loop import RunSpec, model_view
 from vector_buddha.scene import (
     Scene,
     Visitor,
     camera_frame,
-    normalise,
     screen_image,
 )
 from vector_buddha.sweep import Preset
@@ -104,11 +104,9 @@ def contact_sheet(
     specs = [RunSpec.model_validate_json((d / "run.json").read_text()) for d in dirs]
     columns = list(range(every, max(s.iterations for s in specs) + 1, every))
     cam_w, cam_h = specs[0].scene.camera_size
-    cell_h = (
-        (thumb if layer != "camera" else round(thumb * cam_h / cam_w))
-        + _CAPTION_H
-        + _PAD
-    )
+    screen_w, screen_h = specs[0].scene.screen_size
+    shape = {"input": 1.0, "render": screen_w / screen_h, "camera": cam_w / cam_h}
+    cell_h = round(thumb / shape[layer]) + _CAPTION_H + _PAD
     seed_w = round(thumb * cam_w / cam_h)
     cell_w = thumb + _PAD
     sheet = Image.new(
@@ -166,7 +164,7 @@ def scene_preview(
     """Per preset: the camera's view of a drawing with a visitor in front, then
     what the model would see looking inward and looking outward. No model."""
     room = load_image(scene.room)
-    shown = screen_image(load_seed(drawing, size), scene)
+    shown = screen_image(load_image(drawing), scene)
     visitor = Visitor(x=0.42, height=0.6, colour=(70, 55, 45))
     cam_w = round(thumb * scene.camera_size[0] / scene.camera_size[1])
     cell_h = thumb + _CAPTION_H + _PAD
@@ -191,17 +189,18 @@ def scene_preview(
             *scene.screen_size,
         )
         frame = camera_frame(shown, room, scene, preset.optics, [visitor], 1)
-        inward = rectify(
-            frame,
-            cal,
-            square_region(cal),
-            (size, size),
-            preset.inward_zoom,
-            preset.inward_rotate_deg,
+        inward, outward = (
+            model_view(
+                frame,
+                gaze,
+                cal,
+                size,
+                preset.normalise,
+                preset.inward_zoom,
+                preset.inward_rotate_deg,
+            )
+            for gaze in (Gaze.INWARD, Gaze.OUTWARD)
         )
-        looking_out = outward(frame, size, preset.outward_view)
-        if preset.normalise:
-            inward, looking_out = normalise(inward), normalise(looking_out)
-        for x, image, w in zip(xs, [frame, inward, looking_out], widths, strict=True):
+        for x, image, w in zip(xs, [frame, inward, outward], widths, strict=True):
             sheet.paste(image.resize((w, thumb), Image.Resampling.LANCZOS), (x, y))
     return sheet

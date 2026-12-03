@@ -52,7 +52,7 @@ def test_sweep_writes_every_run_and_step(tmp_path: Path, transport) -> None:
                 "render.png",
             ):
                 assert (step / file).exists(), step / file
-            assert Image.open(step / "render.png").size == (256, 256)
+            assert Image.open(step / "render.png").size == (256, 144)  # screen shape
         metrics = _metrics(run_dir)
         assert metrics["status"].to_list() == ["ok"] * 3
         assert metrics["gaze"].to_list() == ["outward", "inward", "inward"]
@@ -127,10 +127,12 @@ def test_sheet_summary_and_preview_commands(tmp_path: Path, transport) -> None:
     assert Image.open(out).width > 500
 
 
-def test_whole_outward_view_letterboxes_the_camera(tmp_path: Path, transport) -> None:
-    config = _config(presets={"whole": {"outward_view": "whole"}}, iterations=1)
+def test_model_input_is_letterboxed_both_ways(tmp_path: Path, transport) -> None:
+    config = _config(presets={"alone": {"attention": LIVELY}}, iterations=2)
     asyncio.run(sweep(config, tmp_path, transport))
-    seen = Image.open(next(tmp_path.iterdir()) / "iter-001" / "input.png")
-    assert seen.size == (256, 256)
-    assert seen.getpixel((128, 2)) == (0, 0, 0)  # band above the 16:9 view
-    assert seen.getpixel((128, 128)) != (0, 0, 0)
+    run_dir = next(tmp_path.iterdir())
+    for step in ("iter-001", "iter-002"):  # outward, then inward
+        seen = Image.open(run_dir / step / "input.png")
+        assert seen.size == (256, 256)
+        assert seen.getpixel((128, 2)) == (0, 0, 0)  # band above the 16:9 view
+        assert seen.getpixel((128, 128)) != (0, 0, 0)

@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 from typer.testing import CliRunner
 
 from vector_buddha.calibration import (
@@ -15,10 +15,9 @@ from vector_buddha.calibration import (
     full_region,
     pattern,
     rectify,
-    square_region,
 )
 from vector_buddha.cli import app
-from vector_buddha.imaging import load_seed
+from vector_buddha.imaging import load_image, load_seed
 from vector_buddha.metrics import similarity
 
 SCREEN = (1920, 1080)
@@ -87,15 +86,12 @@ def test_no_screen_is_a_clear_error() -> None:
 
 def test_rectify_recovers_the_drawing() -> None:
     cal = detect(shoot(pattern(*SCREEN), KEYSTONED), *SCREEN)
-    drawing = load_seed("skimage:astronaut", 1080)
-    shown = Image.new("RGB", SCREEN)
-    shown.paste(drawing, ((SCREEN[0] - 1080) // 2, 0))
+    shown = ImageOps.fit(load_image("skimage:astronaut"), SCREEN)
 
-    seen = rectify(shoot(shown, KEYSTONED), cal, square_region(cal), (512, 512))
-    assert similarity(seen, drawing) > 0.6
-    assert similarity(seen, drawing) > similarity(ROOM, drawing) + 0.3
-    full = rectify(shoot(shown, KEYSTONED), cal, full_region(cal), (960, 540))
-    assert full.size == (960, 540)
+    seen = rectify(shoot(shown, KEYSTONED), cal, full_region(cal), (960, 540))
+    assert seen.size == (960, 540)
+    assert similarity(seen, shown) > 0.6
+    assert similarity(seen, shown) > similarity(ROOM, shown) + 0.3
 
 
 def test_calibration_commands(tmp_path: Path) -> None:
@@ -118,7 +114,7 @@ def test_calibration_commands(tmp_path: Path) -> None:
 
     out = tmp_path / "rectified.png"
     result = runner.invoke(
-        app, ["rectify", str(photo), str(cal_path), "--size", "300", "--out", str(out)]
+        app, ["rectify", str(photo), str(cal_path), "--width", "320", "--out", str(out)]
     )
     assert result.exit_code == 0, result.output
-    assert Image.open(out).size == (300, 300)
+    assert Image.open(out).size == (320, 180)
