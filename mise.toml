@@ -1,0 +1,16 @@
+[tools]
+python = "3.15"
+uv = "latest"
+
+[tasks.serve]
+description = "Serve Unlimited-SVG with vLLM on 127.0.0.1:10000 (needs the GPU)"
+run = "server/serve.sh"
+
+[tasks.check]
+description = "Lint, format check, type check and tests"
+run = [
+  "uv run ruff check .",
+  "uv run ruff format --check .",
+  "uvx ty check",
+  "uv run pytest",
+]
