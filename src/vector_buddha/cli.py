@@ -18,9 +18,9 @@ from vector_buddha.calibration import (
     rectify,
     square_region,
 )
-from vector_buddha.imaging import load_seed, square
+from vector_buddha.imaging import square
 from vector_buddha.model import ModelSettings, client, generate
-from vector_buddha.sheet import Layer, camera_preview, contact_sheet, summary
+from vector_buddha.sheet import Layer, contact_sheet, scene_preview, summary
 from vector_buddha.svgtext import count_elements, extract_svg
 from vector_buddha.sweep import load_config, sweep
 
@@ -74,7 +74,8 @@ def sweep_command(
 def sheet(
     runs: Path,
     layer: Annotated[
-        str, typer.Option(help="render (model output) or input (camera frame)")
+        str,
+        typer.Option(help="render (drawing), input (what the model saw) or camera"),
     ] = "render",
     every: int = 1,
     thumb: int = 160,
@@ -83,11 +84,15 @@ def sheet(
     ] = None,
 ) -> None:
     """Contact sheet of every run under RUNS."""
-    if layer not in ("render", "input"):
-        raise typer.BadParameter("layer must be render or input")
-    chosen: Layer = "render" if layer == "render" else "input"
+    layers: dict[str, Layer] = {
+        "render": "render",
+        "input": "input",
+        "camera": "camera",
+    }
+    if layer not in layers:
+        raise typer.BadParameter("layer must be render, input or camera")
     target = out or runs / f"sheet-{layer}.png"
-    contact_sheet(runs, chosen, thumb, every).save(target)
+    contact_sheet(runs, layers[layer], thumb, every).save(target)
     typer.echo(target)
 
 
@@ -101,19 +106,15 @@ def summary_command(runs: Path) -> None:
 @app.command()
 def preview(
     config: Path,
-    seed: Annotated[
-        str | None, typer.Option(help="default: the config's first seed")
-    ] = None,
     out: Annotated[
         Path | None, typer.Option(help="default: runs/<config name>/preview.png")
     ] = None,
 ) -> None:
-    """Show each preset's camera applied to its own output, with no model."""
+    """Per preset: the camera's view, and what the model sees inward and outward."""
     settings = load_config(config)
-    image = load_seed(seed or settings.seeds[0], settings.work_size)
     target = out or Path("runs") / config.stem / "preview.png"
     target.parent.mkdir(parents=True, exist_ok=True)
-    camera_preview(image, settings.presets, mount_seed=settings.mount_seed).save(target)
+    scene_preview(settings.scene, settings.presets).save(target)
     typer.echo(target)
 
 

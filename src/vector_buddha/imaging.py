@@ -34,13 +34,19 @@ def square(image: Image.Image, size: int) -> Image.Image:
     )
 
 
-def load_seed(ref: str, size: int) -> Image.Image:
-    """Load a seed image from a path, or `skimage:<name>` for a bundled sample."""
+def load_image(ref: str) -> Image.Image:
+    """Load an image from a path, or `skimage:<name>` for a bundled sample."""
     if ref.startswith("skimage:"):
-        array = getattr(skimage.data, ref.removeprefix("skimage:"))()
-        return square(Image.fromarray(array).convert("RGB"), size)
+        data = getattr(skimage.data, ref.removeprefix("skimage:"))()
+        array = data[0] if isinstance(data, tuple) else data  # stereo pairs
+        return Image.fromarray(array).convert("RGB")
     with Image.open(Path(ref).expanduser()) as image:
-        return square(image, size)
+        return flatten_alpha(ImageOps.exif_transpose(image) or image)
+
+
+def load_seed(ref: str, size: int) -> Image.Image:
+    """A square seed image (see `load_image` for `ref`)."""
+    return square(load_image(ref), size)
 
 
 def model_input(image: Image.Image) -> Image.Image:

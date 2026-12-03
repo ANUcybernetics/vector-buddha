@@ -1,4 +1,11 @@
-"""One feedback run: generate an SVG, project it, photograph it, repeat."""
+"""One run of the installation, simulated: look, draw, project, repeat.
+
+The screen starts dark. Each step the gaze policy picks inward (the camera
+frame cropped to the drawing, through the real calibration code) or outward
+(the whole camera view); the model draws what it sees; the drawing is
+projected. A failed generation leaves the current drawing up and the run
+carries on, as the installation would.
+"""
 
 import json
 from collections.abc import Awaitable, Callable
@@ -8,12 +15,29 @@ from pathlib import Path
 import polars as pl
 from loguru import logger
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
-from vector_buddha.camera import CameraParams, mount, simulate
-from vector_buddha.imaging import render_svg
+from vector_buddha.calibration import (
+    check_image,
+    detect,
+    pattern,
+    rectify,
+    square_region,
+)
+from vector_buddha.gaze import Attention, Gaze, next_gaze
+from vector_buddha.imaging import load_image, render_svg, square
 from vector_buddha.metrics import similarity
 from vector_buddha.model import Generation
+from vector_buddha.scene import (
+    Optics,
+    Scene,
+    Visitor,
+    Visitors,
+    camera_frame,
+    normalise,
+    screen_image,
+    visitor_schedule,
+)
 from vector_buddha.svgtext import count_elements, extract_svg
 
 type Generate = Callable[[Image.Image], Awaitable[Generation]]
@@ -26,18 +50,32 @@ class Status(StrEnum):
 
 
 class RunSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str
-    seed: str
     preset: str
-    camera: CameraParams
+    scene: Scene
+    optics: Optics
+    visitors: Visitors
+    attention: Attention
     temperature: float
+    retries: int = Field(
+        1, ge=0, description="extra attempts after a failed generation"
+    )
+    normalise: bool = True
+    inward_zoom: float = 1.0
+    inward_rotate_deg: float = 0.0
     iterations: int
     work_size: int
-    mount_seed: int
+    seed: int = 0
 
 
 class Step(BaseModel):
     iteration: int
+    gaze: Gaze
+    reason: str
+    visitors: int
+    attempts: int
     status: Status
     completion_tokens: int | None
     ttft_s: float | None
@@ -46,7 +84,10 @@ class Step(BaseModel):
     svg_chars: int | None
     elements: int | None
     sim_prev: float | None
-    sim_seed: float | None
+
+    @property
+    def ok(self) -> bool:
+        return self.status is Status.OK
 
 
 def is_done(run_dir: Path) -> bool:
@@ -60,79 +101,134 @@ def _write_metrics(run_dir: Path, steps: list[Step]) -> None:
     frame.write_csv(run_dir / "metrics.csv")
 
 
-async def run(
-    spec: RunSpec, seed: Image.Image, generate: Generate, run_dir: Path
-) -> list[Step]:
-    """Run the loop for `spec.iterations` steps, or until the SVG breaks.
+async def _draw(
+    view: Image.Image, generate: Generate, attempts: int, size: int, step_dir: Path
+) -> tuple[Generation, int, float, str | None, Image.Image | None]:
+    """Generate until a drawing renders or attempts run out."""
+    elapsed = 0.0
+    for attempt in range(1, attempts + 1):
+        generation = await generate(view)
+        elapsed += generation.total_s
+        (step_dir / f"raw-{attempt}.txt").write_text(generation.raw)
+        svg = extract_svg(generation.raw)
+        if svg is None:
+            continue
+        try:
+            return generation, attempt, elapsed, svg, render_svg(svg, size)
+        except ValueError as error:
+            logger.warning("{}: resvg failed: {}", step_dir, error)
+            return generation, attempt, elapsed, svg, None
+    return generation, attempts, elapsed, None, None
 
-    Iteration i writes `iter-NNN/` holding the frame the model saw (`input.png`),
-    its raw output, the SVG and its render. Metrics are rewritten after every
-    step so a run in progress can be inspected.
+
+async def run(spec: RunSpec, generate: Generate, run_dir: Path) -> list[Step]:
+    """Run the installation for `spec.iterations` steps.
+
+    Writes `calibration.json` and its check image, `seed.png` (the camera's
+    view of the dark screen), and per step `iter-NNN/` holding `camera.png`
+    (the whole view), `input.png` (what the model saw), `raw-*.txt` per
+    attempt, `out.svg` and `render.png`. Metrics are rewritten every step.
     """
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "run.json").write_text(spec.model_dump_json(indent=2))
-    seed.save(run_dir / "seed.png")
-    offsets = mount(spec.camera, spec.mount_seed)
+    room = load_image(spec.scene.room)
+    size = spec.work_size
 
-    frame = seed
-    previous: Image.Image | None = None
+    def look(
+        drawing: Image.Image | None, visitors: list[Visitor], noise_seed: int
+    ) -> Image.Image:
+        return camera_frame(
+            screen_image(drawing, spec.scene),
+            room,
+            spec.scene,
+            spec.optics,
+            visitors,
+            noise_seed,
+        )
+
+    shot = camera_frame(
+        pattern(*spec.scene.screen_size), room, spec.scene, spec.optics, [], spec.seed
+    )
+    cal = detect(shot, *spec.scene.screen_size)
+    cal.save(run_dir / "calibration.json")
+    check_image(shot, cal).save(run_dir / "calibration-check.png")
+    look(None, [], spec.seed).save(run_dir / "seed.png")
+
+    schedule = visitor_schedule(spec.iterations, spec.visitors, spec.seed)
+    displayed: Image.Image | None = None
     steps: list[Step] = []
     for i in range(1, spec.iterations + 1):
         step_dir = run_dir / f"iter-{i:03d}"
         step_dir.mkdir(exist_ok=True)
-        frame.save(step_dir / "input.png")
+        gaze, reason = next_gaze(steps, spec.attention)
+        frame = look(displayed, schedule[i - 1], spec.seed * 100_000 + i)
+        view = (
+            rectify(
+                frame,
+                cal,
+                square_region(cal),
+                (size, size),
+                spec.inward_zoom,
+                spec.inward_rotate_deg,
+            )
+            if gaze is Gaze.INWARD
+            else square(frame, size)
+        )
+        if spec.normalise:
+            view = normalise(view)
+        frame.save(step_dir / "camera.png")
+        view.save(step_dir / "input.png")
 
-        generation = await generate(frame)
-        (step_dir / "raw.txt").write_text(generation.raw)
-        svg = extract_svg(generation.raw)
-        render = None
+        generation, attempts, elapsed, svg, render = await _draw(
+            view, generate, spec.retries + 1, size, step_dir
+        )
         if svg is not None:
             (step_dir / "out.svg").write_text(svg)
-            try:
-                render = render_svg(svg, spec.work_size)
-            except ValueError as error:
-                logger.warning("{} iter {}: resvg failed: {}", spec.name, i, error)
-        status = (
-            Status.INCOMPLETE
-            if svg is None
-            else Status.UNRENDERABLE
-            if render is None
-            else Status.OK
-        )
         if render is not None:
             render.save(step_dir / "render.png")
-
         steps.append(
             Step(
                 iteration=i,
-                status=status,
+                gaze=gaze,
+                reason=reason,
+                visitors=len(schedule[i - 1]),
+                attempts=attempts,
+                status=(
+                    Status.INCOMPLETE
+                    if svg is None
+                    else Status.UNRENDERABLE
+                    if render is None
+                    else Status.OK
+                ),
                 completion_tokens=generation.completion_tokens,
                 ttft_s=generation.ttft_s,
-                total_s=generation.total_s,
+                total_s=elapsed,
                 tokens_per_s=generation.tokens_per_s,
                 svg_chars=len(svg) if svg else None,
                 elements=count_elements(svg) if svg else None,
-                sim_prev=similarity(render, previous)
-                if render is not None and previous is not None
-                else None,
-                sim_seed=similarity(render, seed) if render is not None else None,
+                sim_prev=(
+                    similarity(render, displayed)
+                    if render is not None and displayed is not None
+                    else None
+                ),
             )
         )
         _write_metrics(run_dir, steps)
+        last = steps[-1]
         logger.info(
-            "{} iter {}/{}: {} tokens={} tok/s={} sim_prev={}",
+            "{} {}/{} {} ({}) {} tokens={} elements={} sim_prev={}",
             spec.name,
             i,
             spec.iterations,
-            status,
-            generation.completion_tokens,
-            f"{generation.tokens_per_s:.0f}" if generation.tokens_per_s else "-",
-            f"{steps[-1].sim_prev:.3f}" if steps[-1].sim_prev is not None else "-",
+            gaze,
+            reason,
+            last.status,
+            last.completion_tokens,
+            last.elements,
+            f"{last.sim_prev:.3f}" if last.sim_prev is not None else "-",
         )
-        if render is None:
-            break
-        previous = render
-        frame = simulate(render, seed, spec.camera, offsets, noise_seed=i)
+        if render is not None:
+            displayed = render
 
     (run_dir / "done").write_text(json.dumps({"steps": len(steps)}))
     return steps

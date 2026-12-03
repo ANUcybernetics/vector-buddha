@@ -1,0 +1,44 @@
+# Long runs of the whole installation: is it still lively after 60 drawings?
+# Every preset runs in every room. Scene geometry, optics, visitors and
+# attention fields are documented on their models in scene.py and gaze.py.
+
+iterations = 60
+concurrency = 6
+retries = 1
+rooms = ["skimage:stereo_motorcycle"]
+
+[model]
+max_tokens = 12000
+
+# Contemplation only: after the opening look, never looks up again. The
+# baseline for what the attention policy buys.
+[presets.closed.attention]
+min_elements = 0
+settled_sim = 2.0
+max_inward = 1000
+
+# Nobody visits: attention alone keeps it going.
+[presets.alone]
+
+# Same, without contrast normalisation.
+[presets.alone-raw]
+normalise = false
+
+# Occasional visitors.
+[presets.visited.visitors]
+rate = 0.15
+stay = 3
+
+# A busy room.
+[presets.busy.visitors]
+rate = 0.4
+stay = 4
+
+# Occasional visitors, with the crop turned slightly so the loop spirals.
+[presets.spiral]
+inward_zoom = 1.03
+inward_rotate_deg = 2.0
+
+[presets.spiral.visitors]
+rate = 0.15
+stay = 3

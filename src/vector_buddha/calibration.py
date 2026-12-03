@@ -125,15 +125,34 @@ def full_region(cal: Calibration) -> Region:
 
 
 def rectify(
-    frame: Image.Image, cal: Calibration, region: Region, size: tuple[int, int]
+    frame: Image.Image,
+    cal: Calibration,
+    region: Region,
+    size: tuple[int, int],
+    zoom: float = 1.0,
+    rotate_deg: float = 0.0,
 ) -> Image.Image:
-    """Warp a camera frame so `region` of the screen fills an image of `size`."""
+    """Warp a camera frame so `region` of the screen fills an image of `size`.
+
+    `zoom` > 1 and `rotate_deg` turn the crop about its centre: a deliberate
+    framing offset, which makes the feedback loop spiral.
+    """
     x, y, w, h = region
     out_w, out_h = size
     to_output = np.array(
         [[out_w / w, 0, -x * out_w / w], [0, out_h / h, -y * out_h / h], [0, 0, 1]]
     )
-    matrix = to_output @ np.array(cal.homography)
+    theta = np.deg2rad(rotate_deg)
+    cos, sin = zoom * np.cos(theta), zoom * np.sin(theta)
+    cx, cy = out_w / 2, out_h / 2
+    twist = np.array(
+        [
+            [cos, -sin, cx - cos * cx + sin * cy],
+            [sin, cos, cy - sin * cx - cos * cy],
+            [0, 0, 1],
+        ]
+    )
+    matrix = twist @ to_output @ np.array(cal.homography)
     warped = cv2.warpPerspective(
         np.asarray(frame.convert("RGB")), matrix, (out_w, out_h), flags=cv2.INTER_LINEAR
     )

@@ -1,4 +1,4 @@
-"""End-to-end: a sweep against the fake server, then the sheet and summary."""
+"""End-to-end: sweeps against the fake server, then the sheet, summary and preview."""
 
 import asyncio
 from pathlib import Path
@@ -8,9 +8,10 @@ from fakes import fake_vllm, svg_for
 from PIL import Image
 from typer.testing import CliRunner
 
-from vector_buddha.camera import CameraParams
 from vector_buddha.cli import app
 from vector_buddha.sweep import SweepConfig, plan, sweep
+
+LIVELY = {"min_elements": 0}  # the fake model draws 5 elements, which counts as faded
 
 
 def _config(**overrides: object) -> SweepConfig:
@@ -18,47 +19,55 @@ def _config(**overrides: object) -> SweepConfig:
         "iterations": 3,
         "work_size": 256,
         "concurrency": 2,
-        "temperatures": [0.0, 0.5],
-        "seeds": ["skimage:astronaut"],
         "presets": {
-            "clean": CameraParams(),
-            "murky": CameraParams(
-                blur_px=3, noise=0.05, keystone=0.03, jpeg_quality=50
-            ),
+            "alone": {"attention": LIVELY},
+            "busy": {"attention": LIVELY, "visitors": {"rate": 1.0, "stay": 2}},
         },
     }
     return SweepConfig.model_validate(base | overrides)
 
 
-def test_sweep_writes_every_run_and_iteration(tmp_path: Path, transport) -> None:
+def _metrics(run_dir: Path) -> pl.DataFrame:
+    return pl.read_csv(run_dir / "metrics.csv", infer_schema_length=None)
+
+
+def test_sweep_writes_every_run_and_step(tmp_path: Path, transport) -> None:
     config = _config()
     asyncio.run(sweep(config, tmp_path, transport))
 
     names = sorted(spec.name for spec in plan(config))
+    assert names == ["alone--stereo-motorcycle", "busy--stereo-motorcycle"]
     assert names == sorted(p.name for p in tmp_path.iterdir())
-    assert len(names) == 4
     for name in names:
         run_dir = tmp_path / name
-        assert (run_dir / "done").exists()
+        for file in ("done", "calibration.json", "calibration-check.png", "seed.png"):
+            assert (run_dir / file).exists(), run_dir / file
         for i in (1, 2, 3):
             step = run_dir / f"iter-{i:03d}"
-            for file in ("input.png", "raw.txt", "out.svg", "render.png"):
+            for file in (
+                "camera.png",
+                "input.png",
+                "raw-1.txt",
+                "out.svg",
+                "render.png",
+            ):
                 assert (step / file).exists(), step / file
             assert Image.open(step / "render.png").size == (256, 256)
-        metrics = pl.read_csv(run_dir / "metrics.csv")
+        metrics = _metrics(run_dir)
         assert metrics["status"].to_list() == ["ok"] * 3
-        assert metrics["elements"].to_list() == [5] * 3
+        assert metrics["gaze"].to_list() == ["outward", "inward", "inward"]
+        assert metrics["reason"][0] == "opening"
         assert metrics["sim_prev"][0] is None
-        assert all(-1 <= s <= 1 for s in metrics["sim_prev"][1:])
+    assert _metrics(tmp_path / names[0])["visitors"].to_list() == [0, 0, 0]
+    assert all(_metrics(tmp_path / names[1])["visitors"].to_list())
 
 
-def test_clean_loop_reaches_a_fixed_point(tmp_path: Path, transport) -> None:
-    config = _config(
-        presets={"clean": CameraParams()}, temperatures=[0.0], iterations=4
-    )
+def test_a_faded_drawing_turns_the_gaze_outward(tmp_path: Path, transport) -> None:
+    config = _config(presets={"alone": {}})  # default attention: 5 elements is faded
     asyncio.run(sweep(config, tmp_path, transport))
-    metrics = pl.read_csv(next(tmp_path.iterdir()) / "metrics.csv")
-    assert metrics["sim_prev"][-1] > 0.99
+    metrics = _metrics(next(tmp_path.iterdir()))
+    assert metrics["gaze"].to_list() == ["outward"] * 3
+    assert metrics["reason"].to_list() == ["opening", "faded", "faded"]
 
 
 def test_rerun_skips_finished_runs(tmp_path: Path) -> None:
@@ -70,34 +79,49 @@ def test_rerun_skips_finished_runs(tmp_path: Path) -> None:
 
     config = _config()
     asyncio.run(sweep(config, tmp_path, fake_vllm(counting)))
-    first = len(calls)
     asyncio.run(sweep(config, tmp_path, fake_vllm(counting)))
-    assert first == 12
-    assert len(calls) == first
+    assert len(calls) == 2 * 3
 
 
-def test_truncated_svg_ends_the_run(tmp_path: Path) -> None:
-    config = _config(presets={"clean": CameraParams()}, temperatures=[0.0])
-    truncated = fake_vllm(lambda image: svg_for(image)[:-20])
-    asyncio.run(sweep(config, tmp_path, truncated))
+def test_failed_drawings_retry_then_carry_on(tmp_path: Path) -> None:
+    calls: list[int] = []
+
+    def truncated(image: Image.Image) -> str:
+        calls.append(1)
+        return svg_for(image)[:-20]
+
+    config = _config(presets={"alone": {"attention": LIVELY}}, retries=1)
+    asyncio.run(sweep(config, tmp_path, fake_vllm(truncated)))
 
     run_dir = next(tmp_path.iterdir())
-    metrics = pl.read_csv(run_dir / "metrics.csv")
-    assert metrics["status"].to_list() == ["incomplete"]
-    assert not (run_dir / "iter-002").exists()
+    metrics = _metrics(run_dir)
+    assert metrics["status"].to_list() == ["incomplete"] * 3
+    assert metrics["attempts"].to_list() == [2, 2, 2]
+    assert metrics["reason"].to_list() == ["opening", "lost", "lost"]
+    assert len(calls) == 6
+    assert (run_dir / "iter-003" / "raw-2.txt").exists()
+    assert not (run_dir / "iter-003" / "render.png").exists()
 
 
-def test_sheet_and_summary_commands(tmp_path: Path, transport) -> None:
-    asyncio.run(sweep(_config(), tmp_path, transport))
+def test_sheet_summary_and_preview_commands(tmp_path: Path, transport) -> None:
+    runs = tmp_path / "runs"
+    asyncio.run(sweep(_config(), runs, transport))
     runner = CliRunner()
 
-    result = runner.invoke(
-        app, ["sheet", str(tmp_path), "--layer", "input", "--thumb", "64"]
-    )
-    assert result.exit_code == 0, result.output
-    sheet = Image.open(tmp_path / "sheet-input.png")
-    assert sheet.height > 4 * 64
+    for layer in ("render", "camera"):
+        result = runner.invoke(
+            app, ["sheet", str(runs), "--layer", layer, "--thumb", "64"]
+        )
+        assert result.exit_code == 0, result.output
+        assert Image.open(runs / f"sheet-{layer}.png").height > 2 * 36
 
-    result = runner.invoke(app, ["summary", str(tmp_path)])
+    result = runner.invoke(app, ["summary", str(runs)])
     assert result.exit_code == 0, result.output
-    assert "murky--astronaut--t0.50" in result.output
+    assert "busy--stereo-motorcycle" in result.output
+
+    config = tmp_path / "c.toml"
+    config.write_text("[presets.a]\n[presets.b]\ninward_zoom = 1.05\n")
+    out = tmp_path / "preview.png"
+    result = runner.invoke(app, ["preview", str(config), "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert Image.open(out).width > 500
