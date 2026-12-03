@@ -75,3 +75,7 @@ will renormalise every frame of the loop.
 ```sh
 mise run check   # ruff, ruff format, ty, pytest (no GPU; tests use a fake vLLM server)
 ```
+
+## Licence
+
+MIT. See `LICENSE`.

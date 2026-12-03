@@ -1,7 +1,9 @@
 [project]
 name = "vector-buddha"
 version = "0.1.0"
-description = "Add your description here"
+description = "Image-to-SVG feedback loops for an installation after Nam June Paik's TV Buddha"
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
 authors = [
     { name = "Ben Swift", email = "ben@benswift.me" }
