@@ -136,3 +136,22 @@ def test_model_input_is_letterboxed_both_ways(tmp_path: Path, transport) -> None
         assert seen.size == (256, 256)
         assert seen.getpixel((128, 2)) == (0, 0, 0)  # band above the 16:9 view
         assert seen.getpixel((128, 128)) != (0, 0, 0)
+
+
+def test_a_blank_drawing_counts_as_failed(tmp_path: Path) -> None:
+    slab = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048">'
+        + "".join(
+            f'<rect x="{i}" width="1" height="1" fill="#111"/>' for i in range(60)
+        )
+        + '<rect width="2048" height="2048" fill="#000"/></svg>'
+    )
+    config = _config(presets={"alone": {"attention": LIVELY}}, iterations=2, retries=1)
+    asyncio.run(sweep(config, tmp_path, fake_vllm(lambda image: slab)))
+
+    run_dir = next(tmp_path.iterdir())
+    metrics = _metrics(run_dir)
+    assert metrics["status"].to_list() == ["blank", "blank"]
+    assert metrics["attempts"].to_list() == [2, 2]
+    assert metrics["reason"].to_list() == ["opening", "lost"]
+    assert not (run_dir / "iter-001" / "render.png").exists()

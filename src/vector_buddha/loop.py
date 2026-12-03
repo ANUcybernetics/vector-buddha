@@ -28,7 +28,7 @@ from vector_buddha.calibration import (
 )
 from vector_buddha.gaze import Attention, Gaze, next_gaze
 from vector_buddha.imaging import band, letterbox, load_image, render_svg
-from vector_buddha.metrics import similarity
+from vector_buddha.metrics import coverage, similarity
 from vector_buddha.model import Generation
 from vector_buddha.scene import (
     Optics,
@@ -49,6 +49,14 @@ class Status(StrEnum):
     OK = "ok"
     INCOMPLETE = "incomplete"  # no closed, well-formed <svg> (often the token limit)
     UNRENDERABLE = "unrenderable"
+    # Renders as a near-uniform field. Never the piece: often the model redrawing
+    # the letterbox bands as a black slab over everything.
+    BLANK = "blank"
+
+
+# Below this `coverage`, a drawing counts as blank. Set from every render in the
+# first sweeps: slabs and empty fields scored 0.012 or less, sparse line art 0.018+.
+BLANK_COVERAGE = 0.015
 
 
 class RunSpec(BaseModel):
@@ -134,23 +142,34 @@ async def _draw(
     size: int,
     aspect: float,
     step_dir: Path,
-) -> tuple[Generation, int, float, str | None, Image.Image | None]:
-    """Generate until a drawing renders or attempts run out."""
+) -> tuple[Generation, int, float, Status, str | None, Image.Image | None]:
+    """Generate until a usable drawing renders or attempts run out.
+
+    Returns the last generation, attempts used, total seconds, the outcome,
+    the last SVG (if any) and the drawing (only when the outcome is OK).
+    """
     elapsed = 0.0
+    status = Status.INCOMPLETE
+    svg = None
     for attempt in range(1, attempts + 1):
         generation = await generate(view)
         elapsed += generation.total_s
         (step_dir / f"raw-{attempt}.txt").write_text(generation.raw)
         svg = extract_svg(generation.raw)
         if svg is None:
+            status = Status.INCOMPLETE
             continue
         try:
             drawing = band(render_svg(svg, size), aspect)
-            return generation, attempt, elapsed, svg, drawing
         except ValueError as error:
             logger.warning("{}: resvg failed: {}", step_dir, error)
-            return generation, attempt, elapsed, svg, None
-    return generation, attempts, elapsed, None, None
+            status = Status.UNRENDERABLE
+            continue
+        if coverage(drawing) < BLANK_COVERAGE:
+            status = Status.BLANK
+            continue
+        return generation, attempt, elapsed, Status.OK, svg, drawing
+    return generation, attempts, elapsed, status, svg, None
 
 
 async def run(spec: RunSpec, generate: Generate, run_dir: Path) -> list[Step]:
@@ -207,7 +226,7 @@ async def run(spec: RunSpec, generate: Generate, run_dir: Path) -> list[Step]:
         frame.save(step_dir / "camera.png")
         view.save(step_dir / "input.png")
 
-        generation, attempts, elapsed, svg, render = await _draw(
+        generation, attempts, elapsed, status, svg, render = await _draw(
             view, generate, spec.retries + 1, size, aspect, step_dir
         )
         if svg is not None:
@@ -221,13 +240,7 @@ async def run(spec: RunSpec, generate: Generate, run_dir: Path) -> list[Step]:
                 reason=reason,
                 visitors=len(schedule[i - 1]),
                 attempts=attempts,
-                status=(
-                    Status.INCOMPLETE
-                    if svg is None
-                    else Status.UNRENDERABLE
-                    if render is None
-                    else Status.OK
-                ),
+                status=status,
                 completion_tokens=generation.completion_tokens,
                 ttft_s=generation.ttft_s,
                 total_s=elapsed,
